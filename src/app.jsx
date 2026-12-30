@@ -1,358 +1,958 @@
 
 import React, { useEffect, useMemo, useState } from "react";
+import { createRoot } from "react-dom/client";
 import {
   AnimatePresence,
-  motion
+  motion,
 } from "framer-motion";
 import {
+  Heart,
+  Sparkles,
   ArrowDown,
-  ArrowLeft,
   ArrowRight,
-  CalendarDays,
-  Camera,
+  ArrowLeft,
   ChevronLeft,
   ChevronRight,
-  Heart,
+  Camera,
+  Mail,
   Lock,
   LogOut,
-  Moon,
   Plus,
+  Trash2,
   Save,
-  Sparkles,
+  X,
   Star,
-  X
+  CalendarDays,
+  Upload,
+  Download,
+  Image as ImageIcon,
+  Clock,
+  Moon,
 } from "lucide-react";
 import { initialData } from "./data.js";
 
+const STORAGE_KEY = "eternally-ike-data-v2";
 const ADMIN_PASSWORD = "ike2027";
 
-const fadeUp = {
-  hidden: { opacity: 0, y: 24 },
-  visible: { opacity: 1, y: 0 }
+const fallbackData = {
+  intro: {
+    title: "Eternally, Ike.",
+    subtitle: "A little universe made for you.",
+    message:
+      "Some people become a beautiful part of our story. This little space is dedicated to every moment, every memory, and every wish.",
+  },
+  timeline: [],
+  memories: [],
+  letters: [],
+  wishes: [],
+  stars: [],
 };
 
-function App() {
-  const [data, setData] = useState(() => {
-    try {
-      const saved = localStorage.getItem("eternally-ike-data");
-      return saved ? JSON.parse(saved) : initialData;
-    } catch {
-      return initialData;
+function loadData() {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      return {
+        ...fallbackData,
+        ...initialData,
+        ...parsed,
+      };
     }
-  });
+  } catch (error) {
+    console.error("Failed to load saved data:", error);
+  }
 
-  const [monthIndex, setMonthIndex] = useState(0);
-  const [letterIndex, setLetterIndex] = useState(0);
-  const [filter, setFilter] = useState("All");
+  return {
+    ...fallbackData,
+    ...initialData,
+  };
+}
+
+function safeArray(value) {
+  return Array.isArray(value) ? value : [];
+}
+
+function getText(value, fallback = "") {
+  if (typeof value === "string") return value;
+  if (typeof value === "number") return String(value);
+  return fallback;
+}
+
+function getTitle(item, fallback = "A memory") {
+  return getText(
+    item?.title || item?.name || item?.heading,
+    fallback
+  );
+}
+
+function getDescription(item) {
+  return getText(
+    item?.description ||
+      item?.message ||
+      item?.content ||
+      item?.text,
+    ""
+  );
+}
+
+function getImage(item) {
+  return getText(
+    item?.image ||
+      item?.imageUrl ||
+      item?.photo ||
+      item?.url,
+    ""
+  );
+}
+
+function makeId() {
+  return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function App() {
+  const [data, setData] = useState(loadData);
+  const [activePage, setActivePage] = useState("home");
   const [selectedMemory, setSelectedMemory] = useState(null);
+  const [selectedLetter, setSelectedLetter] = useState(null);
+  const [toast, setToast] = useState("");
   const [adminOpen, setAdminOpen] = useState(false);
   const [authenticated, setAuthenticated] = useState(false);
   const [password, setPassword] = useState("");
-  const [tab, setTab] = useState("Overview");
-  const [toast, setToast] = useState("");
+  const [adminTab, setAdminTab] = useState("timeline");
+  const [editingItem, setEditingItem] = useState(null);
+  const [newWish, setNewWish] = useState("");
+  const [now, setNow] = useState(Date.now());
+
+  const timeline = safeArray(data.timeline);
+  const memories = safeArray(data.memories);
+  const letters = safeArray(data.letters);
+  const wishes = safeArray(data.wishes);
+  const stars = safeArray(data.stars);
 
   useEffect(() => {
-    localStorage.setItem("eternally-ike-data", JSON.stringify(data));
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    } catch (error) {
+      console.error("Autosave failed:", error);
+      notify("Penyimpanan gagal. Periksa ruang browser.");
+    }
   }, [data]);
 
   useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
     if (!toast) return;
-    const timer = setTimeout(() => setToast(""), 2500);
+    const timer = setTimeout(() => setToast(""), 2600);
     return () => clearTimeout(timer);
   }, [toast]);
 
-  const notify = (message) => setToast(message);
+  function notify(message) {
+    setToast(message);
+  }
 
-  const categories = useMemo(
-    () => ["All", ...new Set(data.memories.map((m) => m.category))],
-    [data.memories]
-  );
-
-  const filteredMemories =
-    filter === "All"
-      ? data.memories
-      : data.memories.filter((m) => m.category === filter);
-
-  const currentMonth = data.timeline[monthIndex];
-  const currentLetter = data.letters[letterIndex];
-
-  const countdown = useMemo(() => {
-    const target = new Date("2027-01-01T00:00:00+07:00");
-    const now = new Date();
-    const diff = Math.max(0, target.getTime() - now.getTime());
-
-    return {
-      days: Math.floor(diff / 86400000),
-      hours: Math.floor((diff / 3600000) % 24),
-      mins: Math.floor((diff / 60000) % 60),
-      secs: Math.floor((diff / 1000) % 60)
-    };
-  }, []);
-
-  const updateTimeline = (index, field, value) => {
-    setData((prev) => ({
-      ...prev,
-      timeline: prev.timeline.map((item, i) =>
-        i === index ? { ...item, [field]: value } : item
-      )
+  function updateData(key, value) {
+    setData((previous) => ({
+      ...previous,
+      [key]: value,
     }));
-  };
+  }
 
-  const updateMemory = (index, field, value) => {
-    setData((prev) => ({
-      ...prev,
-      memories: prev.memories.map((item, i) =>
-        i === index ? { ...item, [field]: value } : item
-      )
-    }));
-  };
+  function navigate(page) {
+    setActivePage(page);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
 
-  const updateLetter = (index, field, value) => {
-    setData((prev) => ({
-      ...prev,
-      letters: prev.letters.map((item, i) =>
-        i === index ? { ...item, [field]: value } : item
-      )
-    }));
-  };
-
-  const handleLogin = (e) => {
-    e.preventDefault();
-
+  function login() {
     if (password === ADMIN_PASSWORD) {
       setAuthenticated(true);
       setPassword("");
-      notify("Welcome back.");
+      notify("Admin berhasil masuk");
     } else {
-      notify("Incorrect password.");
+      notify("Password tidak sesuai");
     }
-  };
+  }
 
-  const exportData = () => {
+  function logout() {
+    setAuthenticated(false);
+    setAdminOpen(false);
+    setEditingItem(null);
+    notify("Admin keluar");
+  }
+
+  function addItem(key) {
+    const defaults = {
+      timeline: {
+        id: makeId(),
+        title: "New chapter",
+        date: "2026",
+        description: "Write a little story here.",
+      },
+      memories: {
+        id: makeId(),
+        title: "A little memory",
+        date: "2026",
+        description: "A moment worth remembering.",
+        image: "",
+      },
+      letters: {
+        id: makeId(),
+        title: "A letter for you",
+        date: "2026",
+        message: "Write your letter here.",
+      },
+      wishes: {
+        id: makeId(),
+        title: "A little wish",
+        description: "A wish for the future.",
+      },
+    };
+
+    updateData(key, [...safeArray(data[key]), defaults[key]]);
+    notify("Item baru ditambahkan");
+  }
+
+  function saveItem(key, item) {
+    const items = safeArray(data[key]);
+    const exists = items.some((entry) => entry.id === item.id);
+
+    updateData(
+      key,
+      exists
+        ? items.map((entry) =>
+            entry.id === item.id ? item : entry
+          )
+        : [...items, item]
+    );
+
+    setEditingItem(null);
+    notify("Perubahan tersimpan");
+  }
+
+  function deleteItem(key, id) {
+    updateData(
+      key,
+      safeArray(data[key]).filter((item) => item.id !== id)
+    );
+    setEditingItem(null);
+    notify("Item dihapus");
+  }
+
+  function exportBackup() {
     const blob = new Blob(
       [JSON.stringify(data, null, 2)],
       { type: "application/json" }
     );
-
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
     link.download = "eternally-ike-backup.json";
     link.click();
     URL.revokeObjectURL(url);
-  };
+    notify("Backup berhasil dibuat");
+  }
 
-  const importData = (e) => {
-    const file = e.target.files?.[0];
+  function importBackup(event) {
+    const file = event.target.files?.[0];
     if (!file) return;
 
     const reader = new FileReader();
 
     reader.onload = () => {
       try {
-        const imported = JSON.parse(reader.result);
-        if (!imported.timeline || !imported.memories) {
-          throw new Error("Invalid data");
+        const parsed = JSON.parse(reader.result);
+
+        if (!parsed || typeof parsed !== "object") {
+          throw new Error("Invalid backup");
         }
-        setData(imported);
-        notify("Data imported successfully.");
+
+        setData({
+          ...fallbackData,
+          ...parsed,
+        });
+
+        notify("Backup berhasil dipulihkan");
       } catch {
-        notify("Invalid backup file.");
+        notify("File backup tidak valid");
       }
     };
 
     reader.readAsText(file);
-    e.target.value = "";
-  };
+    event.target.value = "";
+  }
 
-  return (
-    <div className="app-shell">
+  function addWish() {
+    const message = newWish.trim();
+    if (!message) return;
 
-      {/* NAVIGATION */}
-      <header className="topbar">
-        <a className="brand" href="#home">
-          <span className="brand-mark">E.</span>
-          <span>ETERNALLY, IKE.</span>
-        </a>
+    updateData("wishes", [
+      ...wishes,
+      {
+        id: makeId(),
+        title: "A wish for us",
+        description: message,
+      },
+    ]);
 
-        <nav className="nav-links">
-          <button onClick={() => document.getElementById("story")?.scrollIntoView({ behavior: "smooth" })}>Story</button>
-          <button onClick={() => document.getElementById("gallery")?.scrollIntoView({ behavior: "smooth" })}>Memories</button>
-          <button onClick={() => document.getElementById("letters")?.scrollIntoView({ behavior: "smooth" })}>Letters</button>
-        </nav>
+    setNewWish("");
+    notify("Wish berhasil ditambahkan");
+  }
 
-        <div className="top-actions">
-          <button
-            className="admin-link"
-            onClick={() => setAdminOpen(true)}
-          >
-            <Lock size={13} /> Private access
-          </button>
-        </div>
-      </header>
+  const countdown = useMemo(() => {
+    const target = new Date("2027-01-01T00:00:00+07:00").getTime();
+    const distance = Math.max(0, target - now);
 
-      {/* HERO */}
-      <section className="hero" id="home">
-        <div className="hero-glow glow-one" />
-        <div className="hero-glow glow-two" />
+    return {
+      days: Math.floor(distance / 86400000),
+      hours: Math.floor((distance % 86400000) / 3600000),
+      minutes: Math.floor((distance % 3600000) / 60000),
+      seconds: Math.floor((distance % 60000) / 1000),
+    };
+  }, [now]);
 
-        <div className="hero-stamp">
-          <span>Made with</span>
-          <Heart size={17} />
-          <span>for you</span>
-        </div>
+  const intro = data.intro || fallbackData.intro;
 
-        <motion.div
-          className="hero-content"
-          initial="hidden"
-          animate="visible"
-          variants={fadeUp}
-          transition={{ duration: 0.9 }}
-        >
-          <div className="eyebrow">
-            <span />
-            {data.intro.eyebrow}
-            <span />
-          </div>
+  const css = `
+    @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,400;0,500;0,600;1,400;1,500&display=swap');
 
-          <h1>
-            ETERNALLY, <i>IKE.</i>
-          </h1>
+    :root {
+      --pink: #e99ab5;
+      --deep: #8e526c;
+      --soft: #fff4f7;
+      --paper: #fffdfd;
+      --text: #543c48;
+      --muted: #a58c97;
+      --line: #f1dce5;
+    }
 
-          <p>{data.intro.subtitle}</p>
+    * { box-sizing: border-box; }
 
-          <button
-            className="primary-button"
-            onClick={() =>
-              document.getElementById("story")?.scrollIntoView({
-                behavior: "smooth"
-              })
-            }
-          >
-            {data.intro.button}
-            <ArrowRight size={15} />
-          </button>
-        </motion.div>
+    html { scroll-behavior: smooth; }
 
-        <div className="hero-foot">
-          <span>A DIGITAL COLLECTION OF MOMENTS</span>
-          <span>2026 — 2027</span>
-        </div>
+    body {
+      margin: 0;
+      background: var(--paper);
+      color: var(--text);
+      font-family: 'DM Sans', sans-serif;
+    }
 
-        <div
-          className="scroll-cue"
-          onClick={() =>
-            document.getElementById("story")?.scrollIntoView({
-              behavior: "smooth"
-            })
-          }
-        >
-          <ArrowDown size={13} /> SCROLL TO EXPLORE
-        </div>
-      </section>
+    button, input, textarea { font: inherit; }
 
-      {/* INTRODUCTION */}
-      <section className="intro-strip section-pad">
-        <div className="section-kicker">
-          A SMALL NOTE <span>♡</span>
-        </div>
+    button { cursor: pointer; }
 
-        <h2 className="statement">
-          Some people become part of our story in ways
-          <em> words can never fully explain.</em>
-        </h2>
+    .app {
+      min-height: 100vh;
+      overflow: hidden;
+      background:
+        radial-gradient(circle at 10% 5%, #fff0f5 0, transparent 28%),
+        radial-gradient(circle at 90% 35%, #fff3f7 0, transparent 30%),
+        var(--paper);
+    }
 
-        <div className="signature">
-          A little universe, made for you.
-          <span>♡</span>
-        </div>
-      </section>
+    .nav {
+      width: 100%;
+      padding: 20px 6%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+      position: absolute;
+      top: 0;
+      z-index: 20;
+    }
 
-      {/* TIMELINE */}
-      <section className="timeline-section section-pad" id="story">
-        <div className="section-head">
-          <div>
-            <div className="section-kicker">CHAPTERS OF TIME</div>
-            <h2>Our little <i>timeline.</i></h2>
-          </div>
-          <p>
-            Twelve months.
-            <br />
-            Countless little moments.
-          </p>
-        </div>
+    .brand {
+      font-family: 'Playfair Display', serif;
+      font-size: 21px;
+      font-weight: 600;
+      color: var(--deep);
+      letter-spacing: -.5px;
+      background: none;
+      border: 0;
+    }
 
-        <div className="timeline-layout">
-          <div className="month-list">
-            {data.timeline.map((item, index) => (
-              <button
-                key={item.month}
-                className={`month ${monthIndex === index ? "active" : ""}`}
-                onClick={() => setMonthIndex(index)}
-              >
-                {item.month}
-                <i>✦</i>
-              </button>
-            ))}
-          </div>
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 22px;
+    }
 
-          {currentMonth && (
-            <AnimatePresence mode="wait">
-              <motion.div
-                className="chapter-card"
-                key={monthIndex}
-                initial={{ opacity: 0, x: 18 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: -18 }}
-                transition={{ duration: 0.3 }}
-              >
-                <div className="chapter-image">
-                  {currentMonth.image ? (
-                    <img src={currentMonth.image} alt={currentMonth.title} />
-                  ) : (
-                    <div className="image-placeholder">
-                      <span className="placeholder-orbit">✧</span>
-                      <span>A MEMORY WILL LIVE HERE</span>
-                      <small>{currentMonth.month} / 2026</small>
-                    </div>
-                  )}
-                  <span className="chapter-number">
-                    CHAPTER {String(monthIndex + 1).padStart(2, "0")}
-                  </span>
-                </div>
+    .nav-links button {
+      border: 0;
+      background: none;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 600;
+      transition: .2s;
+    }
 
-                <div className="chapter-copy">
-                  <div className="chapter-date">
-                    <CalendarDays size={13} />
-                    {currentMonth.date}
-                  </div>
+    .nav-links button:hover,
+    .nav-links button.active { color: var(--deep); }
 
-                  <h3>{currentMonth.title}</h3>
-                  <p>{currentMonth.text}</p>
+    .admin-trigger {
+      border: 1px solid var(--line) !important;
+      border-radius: 30px;
+      padding: 9px 13px;
+    }
 
-                  <div className="chapter-controls">
-                    <span>
-                      {String(monthIndex + 1).padStart(2, "0")}
-                      <i> / {String(data.timeline.length).padStart(2, "0")}</i>
-                    </span>
+    .hero {
+      min-height: 100vh;
+      padding: 140px 22px 90px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      position: relative;
+    }
 
-                    <div>
-                      <button
-                        onClick={() =>
-                          setMonthIndex((i) =>
-                            (i - 1 + data.timeline.length) % data.timeline.length
-                          )
-                        }
-                        aria-label="Previous month"
-                      >
-                        <ChevronLeft />
-                      </button>
-                      <button
-                        onClick={() =>
-                          setMonthIndex((i) =>
-                            (i + 1) % data.timeline.length
-                          )
-                        }
+    .hero-inner { max-width: 760px; }
+
+    .eyebrow {
+      color: var(--pink);
+      text-transform: uppercase;
+      font-size: 10px;
+      letter-spacing: 4px;
+      font-weight: 700;
+      margin-bottom: 22px;
+    }
+
+    .hero h1 {
+      font-family: 'Playfair Display', serif;
+      font-size: clamp(55px, 10vw, 112px);
+      line-height: 1.04;
+      letter-spacing: -4px;
+      color: var(--deep);
+      margin: 0;
+      font-weight: 400;
+    }
+
+    .hero h1 em { color: var(--pink); }
+
+    .hero p {
+      color: var(--muted);
+      line-height: 1.9;
+      font-size: 14px;
+      max-width: 490px;
+      margin: 25px auto;
+    }
+
+    .primary-button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      border: 0;
+      color: white;
+      background: var(--deep);
+      border-radius: 40px;
+      padding: 14px 23px;
+      font-weight: 600;
+      font-size: 12px;
+      transition: .25s;
+    }
+
+    .primary-button:hover {
+      transform: translateY(-3px);
+      background: #754158;
+    }
+
+    .secondary-button {
+      border: 1px solid var(--line);
+      background: white;
+      color: var(--deep);
+      padding: 12px 18px;
+      border-radius: 30px;
+      font-size: 12px;
+    }
+
+    .floating-heart {
+      position: absolute;
+      color: #edb6ca;
+      opacity: .65;
+      pointer-events: none;
+    }
+
+    .section {
+      max-width: 1120px;
+      margin: auto;
+      padding: 100px 7%;
+    }
+
+    .section-heading {
+      text-align: center;
+      margin-bottom: 48px;
+    }
+
+    .section-heading span {
+      color: var(--pink);
+      text-transform: uppercase;
+      font-size: 10px;
+      letter-spacing: 3px;
+      font-weight: 700;
+    }
+
+    .section-heading h2 {
+      font-family: 'Playfair Display', serif;
+      font-weight: 400;
+      color: var(--deep);
+      font-size: clamp(36px, 5vw, 55px);
+      margin: 12px 0;
+    }
+
+    .section-heading p {
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.8;
+    }
+
+    .intro-card {
+      max-width: 720px;
+      margin: auto;
+      text-align: center;
+      background: white;
+      border: 1px solid var(--line);
+      border-radius: 25px;
+      padding: 45px;
+      box-shadow: 0 15px 55px #c78ba410;
+    }
+
+    .intro-card p {
+      color: var(--muted);
+      font-family: 'Playfair Display', serif;
+      font-size: 20px;
+      line-height: 1.9;
+    }
+
+    .timeline {
+      max-width: 720px;
+      margin: auto;
+      position: relative;
+    }
+
+    .timeline:before {
+      content: '';
+      position: absolute;
+      left: 14px;
+      top: 10px;
+      bottom: 10px;
+      width: 1px;
+      background: var(--line);
+    }
+
+    .timeline-item {
+      position: relative;
+      padding: 0 0 40px 48px;
+    }
+
+    .timeline-dot {
+      position: absolute;
+      left: 7px;
+      top: 3px;
+      width: 15px;
+      height: 15px;
+      background: var(--pink);
+      border: 4px solid white;
+      box-shadow: 0 0 0 1px var(--line);
+      border-radius: 50%;
+    }
+
+    .timeline-item small {
+      color: var(--pink);
+      font-size: 10px;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+    }
+
+    .timeline-item h3 {
+      font-family: 'Playfair Display', serif;
+      color: var(--deep);
+      font-size: 25px;
+      font-weight: 400;
+      margin: 9px 0;
+    }
+
+    .timeline-item p {
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.8;
+      margin: 0;
+    }
+
+    .gallery-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 28px;
+    }
+
+    .polaroid {
+      background: white;
+      padding: 12px 12px 22px;
+      border: 1px solid #f2e5ea;
+      box-shadow: 0 10px 30px #8e526c12;
+      transform: rotate(-1deg);
+      transition: .3s;
+      cursor: pointer;
+    }
+
+    .polaroid:nth-child(even) { transform: rotate(1.5deg); }
+
+    .polaroid:hover {
+      transform: translateY(-8px) rotate(0);
+      box-shadow: 0 18px 35px #8e526c20;
+    }
+
+    .polaroid img {
+      width: 100%;
+      aspect-ratio: 1 / 1.12;
+      object-fit: cover;
+      display: block;
+      background: var(--soft);
+    }
+
+    .polaroid-placeholder {
+      aspect-ratio: 1 / 1.12;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--pink);
+      background: var(--soft);
+    }
+
+    .polaroid h3 {
+      font-family: 'Playfair Display', serif;
+      color: var(--deep);
+      font-size: 18px;
+      text-align: center;
+      font-weight: 400;
+      margin: 15px 0 5px;
+    }
+
+    .polaroid p {
+      color: var(--muted);
+      font-size: 10px;
+      text-align: center;
+      margin: 0;
+    }
+
+    .letters-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 18px;
+    }
+
+    .letter-card {
+      background: white;
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      padding: 27px;
+      text-align: left;
+      cursor: pointer;
+      transition: .25s;
+    }
+
+    .letter-card:hover { transform: translateY(-4px); }
+
+    .letter-card h3 {
+      font-family: 'Playfair Display', serif;
+      color: var(--deep);
+      font-size: 23px;
+      font-weight: 400;
+    }
+
+    .letter-card p {
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.8;
+    }
+
+    .letter-open {
+      color: var(--pink);
+      font-size: 11px;
+      font-weight: 700;
+    }
+
+    .wish-box {
+      max-width: 650px;
+      margin: auto;
+      text-align: center;
+    }
+
+    .wish-list {
+      display: grid;
+      gap: 12px;
+      margin-top: 30px;
+    }
+
+    .wish-item {
+      background: white;
+      border: 1px solid var(--line);
+      border-radius: 15px;
+      padding: 17px;
+      text-align: left;
+      color: var(--muted);
+      font-family: 'Playfair Display', serif;
+      font-size: 17px;
+    }
+
+    .wish-form {
+      display: flex;
+      gap: 10px;
+      margin-top: 25px;
+    }
+
+    .wish-form input,
+    .admin-form input,
+    .admin-form textarea,
+    .login-form input {
+      width: 100%;
+      padding: 13px 15px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      outline: none;
+      background: white;
+      color: var(--text);
+      font-size: 13px;
+    }
+
+    .wish-form input:focus,
+    .admin-form input:focus,
+    .admin-form textarea:focus { border-color: var(--pink); }
+
+    .countdown {
+      background: linear-gradient(135deg, #fff0f5, #fff9fb);
+      border: 1px solid var(--line);
+      border-radius: 25px;
+      padding: 45px 20px;
+      text-align: center;
+    }
+
+    .countdown-grid {
+      display: flex;
+      justify-content: center;
+      gap: 15px;
+      flex-wrap: wrap;
+      margin: 28px 0;
+    }
+
+    .count-unit {
+      min-width: 85px;
+      padding: 17px 10px;
+      background: white;
+      border: 1px solid var(--line);
+      border-radius: 15px;
+    }
+
+    .count-unit strong {
+      display: block;
+      color: var(--deep);
+      font-size: 30px;
+      font-family: 'Playfair Display', serif;
+      font-weight: 400;
+    }
+
+    .count-unit small {
+      color: var(--muted);
+      font-size: 9px;
+      text-transform: uppercase;
+      letter-spacing: 2px;
+    }
+
+    .ending {
+      text-align: center;
+      padding: 100px 20px;
+      background: #fff5f8;
+    }
+
+    .ending h2 {
+      font-family: 'Playfair Display', serif;
+      font-size: clamp(40px, 7vw, 70px);
+      color: var(--deep);
+      font-weight: 400;
+      margin: 15px 0;
+    }
+
+    .ending p {
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    footer {
+      padding: 25px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 10px;
+      letter-spacing: 1px;
+    }
+
+    .overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      background: #3d2634a8;
+      backdrop-filter: blur(7px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+      overflow-y: auto;
+    }
+
+    .modal {
+      width: 100%;
+      max-width: 570px;
+      max-height: 90vh;
+      overflow-y: auto;
+      background: white;
+      border-radius: 23px;
+      padding: 30px;
+      position: relative;
+      box-shadow: 0 25px 80px #32152330;
+    }
+
+    .modal-close {
+      position: absolute;
+      top: 15px;
+      right: 15px;
+      border: 0;
+      background: var(--soft);
+      color: var(--deep);
+      border-radius: 50%;
+      width: 35px;
+      height: 35px;
+      display: grid;
+      place-items: center;
+    }
+
+    .modal h2 {
+      font-family: 'Playfair Display', serif;
+      font-weight: 400;
+      font-size: 32px;
+      color: var(--deep);
+    }
+
+    .modal p {
+      color: var(--muted);
+      line-height: 1.9;
+      font-size: 13px;
+      white-space: pre-wrap;
+    }
+
+    .modal img {
+      width: 100%;
+      max-height: 340px;
+      object-fit: cover;
+      border-radius: 13px;
+    }
+
+    .admin-modal { max-width: 760px; }
+
+    .admin-tabs {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding: 5px 0 15px;
+    }
+
+    .admin-tabs button {
+      border: 1px solid var(--line);
+      background: white;
+      color: var(--muted);
+      border-radius: 30px;
+      padding: 9px 14px;
+      white-space: nowrap;
+      font-size: 11px;
+    }
+
+    .admin-tabs button.active {
+      background: var(--deep);
+      color: white;
+      border-color: var(--deep);
+    }
+
+    .admin-list {
+      display: grid;
+      gap: 10px;
+      margin: 18px 0;
+    }
+
+    .admin-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 13px;
+      background: var(--soft);
+      border-radius: 12px;
+    }
+
+    .admin-row strong {
+      font-size: 12px;
+      color: var(--deep);
+    }
+
+    .admin-actions { display: flex; gap: 6px; }
+
+    .icon-button {
+      border: 1px solid var(--line);
+      background: white;
+      color: var(--deep);
+      border-radius: 9px;
+      padding: 8px;
+    }
+
+    .admin-form {
+      display: grid;
+      gap: 12px;
+      margin-top: 20px;
+    }
+
+    .admin-form label {
+      color: var(--deep);
+      font-size: 11px;
+      font-weight: 700;
+    }
+
+    .admin-form textarea {
+      min-height: 110px;
+      resize: vertical;
+    }
+
+    .admin-save {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-top: 20px;
+      flex-wrap: wrap;
+    }
+
+    .admin-save span {
+      color: var(--muted);
+      font-size: 10px;
+    }
+
+    .login-form {
+      display: grid;
+      gap: 14px;
+      margin-top: 20px;
+    }
+
+    .toast {
+      position: fixed;
+      z-index: 100;
+      bottom: 25px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: var(--deep);
+      color: white;
+      border-radius: 40px;
+      padding: 13px 20px;
+      font-size: 12px;
+      box-shadow: 0 8px 25px #543c4830;
+      max-width: calc(100% - 30                    }
                         aria-label="Next month"
                       >
                         <ChevronRight />
