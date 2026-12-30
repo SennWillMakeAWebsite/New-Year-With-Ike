@@ -1,90 +1,131 @@
 
 import React, { useEffect, useMemo, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
 import {
-  ArrowDown, ArrowLeft, ArrowRight, ArrowUpRight, CalendarDays,
-  Camera, ChevronLeft, ChevronRight, Heart, LockKeyhole, LogOut,
-  Menu, Plus, Save, Sparkles, Upload, X, Download, Trash2
+  AnimatePresence,
+  motion
+} from "framer-motion";
+import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  CalendarDays,
+  Camera,
+  ChevronLeft,
+  ChevronRight,
+  Heart,
+  Lock,
+  LogOut,
+  Moon,
+  Plus,
+  Save,
+  Sparkles,
+  Star,
+  X
 } from "lucide-react";
-import { initialData } from "./data";
+import { initialData } from "./data.js";
 
-const STORE = "eternally-ike-content-v1";
-const ADMIN_KEY = "eternally-ike-admin-v1";
-const PASS = "ike2027";
+const ADMIN_PASSWORD = "ike2027";
 
-const readData = () => {
-  try {
-    return JSON.parse(localStorage.getItem(STORE)) || initialData;
-  } catch {
-    return initialData;
-  }
+const fadeUp = {
+  hidden: { opacity: 0, y: 24 },
+  visible: { opacity: 1, y: 0 }
 };
 
-const saveData = d => localStorage.setItem(STORE, JSON.stringify(d));
-
-const scrollTo = id =>
-  document.getElementById(id)?.scrollIntoView({ behavior: "smooth" });
-
 function App() {
-  const [data, setData] = useState(readData);
-  const [entered, setEntered] = useState(false);
-  const [activeMonth, setActiveMonth] = useState(0);
-  const [letter, setLetter] = useState(0);
-  const [selected, setSelected] = useState(null);
+  const [data, setData] = useState(() => {
+    try {
+      const saved = localStorage.getItem("eternally-ike-data");
+      return saved ? JSON.parse(saved) : initialData;
+    } catch {
+      return initialData;
+    }
+  });
+
+  const [monthIndex, setMonthIndex] = useState(0);
+  const [letterIndex, setLetterIndex] = useState(0);
   const [filter, setFilter] = useState("All");
+  const [selectedMemory, setSelectedMemory] = useState(null);
   const [adminOpen, setAdminOpen] = useState(false);
-  const [authed, setAuthed] = useState(
-    sessionStorage.getItem(ADMIN_KEY) === "yes"
-  );
-  const [pass, setPass] = useState("");
+  const [authenticated, setAuthenticated] = useState(false);
+  const [password, setPassword] = useState("");
   const [tab, setTab] = useState("Overview");
   const [toast, setToast] = useState("");
-  const [now, setNow] = useState(Date.now());
-  const [mobileMenu, setMobileMenu] = useState(false);
 
   useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
-  }, []);
-
-  useEffect(() => {
-    saveData(data);
+    localStorage.setItem("eternally-ike-data", JSON.stringify(data));
   }, [data]);
 
-  const notify = message => {
-    setToast(message);
-    setTimeout(() => setToast(""), 2600);
-  };
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(""), 2500);
+    return () => clearTimeout(timer);
+  }, [toast]);
+
+  const notify = (message) => setToast(message);
+
+  const categories = useMemo(
+    () => ["All", ...new Set(data.memories.map((m) => m.category))],
+    [data.memories]
+  );
+
+  const filteredMemories =
+    filter === "All"
+      ? data.memories
+      : data.memories.filter((m) => m.category === filter);
+
+  const currentMonth = data.timeline[monthIndex];
+  const currentLetter = data.letters[letterIndex];
 
   const countdown = useMemo(() => {
-    const target = new Date("2027-01-01T00:00:00+07:00").getTime();
-    const diff = Math.max(0, target - now);
+    const target = new Date("2027-01-01T00:00:00+07:00");
+    const now = new Date();
+    const diff = Math.max(0, target.getTime() - now.getTime());
 
     return {
       days: Math.floor(diff / 86400000),
-      hours: Math.floor(diff / 3600000) % 24,
-      mins: Math.floor(diff / 60000) % 60,
-      secs: Math.floor(diff / 1000) % 60,
-      done: diff === 0
+      hours: Math.floor((diff / 3600000) % 24),
+      mins: Math.floor((diff / 60000) % 60),
+      secs: Math.floor((diff / 1000) % 60)
     };
-  }, [now]);
+  }, []);
 
-  const categories = [
-    "All",
-    ...new Set(data.memories.map(m => m.category || "Unsorted"))
-  ];
-
-  const filtered = data.memories.filter(
-    m => filter === "All" || (m.category || "Unsorted") === filter
-  );
-
-  const patchArray = (key, index, field, value) => {
-    setData(d => ({
-      ...d,
-      [key]: d[key].map((item, i) =>
+  const updateTimeline = (index, field, value) => {
+    setData((prev) => ({
+      ...prev,
+      timeline: prev.timeline.map((item, i) =>
         i === index ? { ...item, [field]: value } : item
       )
     }));
+  };
+
+  const updateMemory = (index, field, value) => {
+    setData((prev) => ({
+      ...prev,
+      memories: prev.memories.map((item, i) =>
+        i === index ? { ...item, [field]: value } : item
+      )
+    }));
+  };
+
+  const updateLetter = (index, field, value) => {
+    setData((prev) => ({
+      ...prev,
+      letters: prev.letters.map((item, i) =>
+        i === index ? { ...item, [field]: value } : item
+      )
+    }));
+  };
+
+  const handleLogin = (e) => {
+    e.preventDefault();
+
+    if (password === ADMIN_PASSWORD) {
+      setAuthenticated(true);
+      setPassword("");
+      notify("Welcome back.");
+    } else {
+      notify("Incorrect password.");
+    }
   };
 
   const exportData = () => {
@@ -93,257 +134,550 @@ function App() {
       { type: "application/json" }
     );
 
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = "eternally-ike-content.json";
-    a.click();
-    URL.revokeObjectURL(a.href);
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "eternally-ike-backup.json";
+    link.click();
+    URL.revokeObjectURL(url);
   };
 
-  const importData = file => {
-    const r = new FileReader();
+  const importData = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
 
-    r.onload = () => {
+    const reader = new FileReader();
+
+    reader.onload = () => {
       try {
-        const parsed = JSON.parse(r.result);
-        setData(parsed);
-        notify("Content imported");
+        const imported = JSON.parse(reader.result);
+        if (!imported.timeline || !imported.memories) {
+          throw new Error("Invalid data");
+        }
+        setData(imported);
+        notify("Data imported successfully.");
       } catch {
-        notify("Invalid JSON file");
+        notify("Invalid backup file.");
       }
     };
 
-    r.readAsText(file);
-  };
-
-  const uploadImage = (file, callback) => {
-    if (!file) return;
-
-    if (!file.type.startsWith("image/")) {
-      return notify("Please choose an image file");
-    }
-
-    if (file.size > 3 * 1024 * 1024) {
-      return notify("Image must be under 3 MB");
-    }
-
-    const r = new FileReader();
-    r.onload = () => callback(r.result);
-    r.readAsDataURL(file);
+    reader.readAsText(file);
+    e.target.value = "";
   };
 
   return (
     <div className="app-shell">
+
+      {/* NAVIGATION */}
       <header className="topbar">
-        <a
-          className="brand"
-          href="#top"
-          onClick={e => {
-            e.preventDefault();
-            scrollTo("top");
-          }}
-        >
-          <span className="brand-mark">e.</span>
+        <a className="brand" href="#home">
+          <span className="brand-mark">E.</span>
           <span>ETERNALLY, IKE.</span>
         </a>
 
-        <nav className={mobileMenu ? "nav-links open" : "nav-links"}>
-          {[
-            ["Our 2026", "timeline"],
-            ["Gallery", "gallery"],
-            ["Letters", "letters"],
-            ["Constellation", "constellation"],
-            ["Dear 2027", "future"]
-          ].map(([label, id]) => (
-            <button
-              key={id}
-              onClick={() => {
-                scrollTo(id);
-                setMobileMenu(false);
-              }}
-            >
-              {label}
-            </button>
-          ))}
+        <nav className="nav-links">
+          <button onClick={() => document.getElementById("story")?.scrollIntoView({ behavior: "smooth" })}>Story</button>
+          <button onClick={() => document.getElementById("gallery")?.scrollIntoView({ behavior: "smooth" })}>Memories</button>
+          <button onClick={() => document.getElementById("letters")?.scrollIntoView({ behavior: "smooth" })}>Letters</button>
         </nav>
 
         <div className="top-actions">
           <button
-            className="icon-button"
-            aria-label="Open menu"
-            onClick={() => setMobileMenu(v => !v)}
-          >
-            <Menu size={19} />
-          </button>
-
-          <button
             className="admin-link"
             onClick={() => setAdminOpen(true)}
           >
-            <LockKeyhole size={14} /> Admin
+            <Lock size={13} /> Private access
           </button>
         </div>
       </header>
 
-      <main id="top">
-        <section className="hero">
-          <div className="hero-glow glow-one" />
-          <div className="hero-glow glow-two" />
+      {/* HERO */}
+      <section className="hero" id="home">
+        <div className="hero-glow glow-one" />
+        <div className="hero-glow glow-two" />
 
-          <div className="hero-content">
-            <motion.div
-              initial={{ opacity: 0, y: 16 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.8 }}
-              className="eyebrow"
-            >
-              <span />
-              {data.intro.eyebrow}
-              <span />
-            </motion.div>
+        <div className="hero-stamp">
+          <span>Made with</span>
+          <Heart size={17} />
+          <span>for you</span>
+        </div>
 
-            <motion.h1
-              initial={{ opacity: 0, y: 25 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 1, delay: 0.12 }}
-            >
-              {data.intro.title.split(",")[0]}
-              <i>, IKE.</i>
-            </motion.h1>
-
-            <motion.p
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ duration: 1, delay: 0.4 }}
-            >
-              {data.intro.subtitle}
-            </motion.p>
-
-            <motion.button
-              className="primary-button"
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.6 }}
-              onClick={() => {
-                setEntered(true);
-                scrollTo("timeline");
-              }}
-            >
-              {entered ? "Continue the story" : data.intro.button}
-              <ArrowUpRight size={16} />
-            </motion.button>
-
-            <div className="hero-foot">
-              <span>AN OPEN LETTER TO TIME</span>
-              <span>01 — 09 / A LITTLE UNIVERSE</span>
-            </div>
+        <motion.div
+          className="hero-content"
+          initial="hidden"
+          animate="visible"
+          variants={fadeUp}
+          transition={{ duration: 0.9 }}
+        >
+          <div className="eyebrow">
+            <span />
+            {data.intro.eyebrow}
+            <span />
           </div>
 
-          <div className="hero-side-note">
-            MADE OF MOMENTS <b>♡</b> KEPT WITH CARE
-          </div>
+          <h1>
+            ETERNALLY, <i>IKE.</i>
+          </h1>
 
-          <div
-            className="scroll-cue"
-            onClick={() => scrollTo("timeline")}
+          <p>{data.intro.subtitle}</p>
+
+          <button
+            className="primary-button"
+            onClick={() =>
+              document.getElementById("story")?.scrollIntoView({
+                behavior: "smooth"
+              })
+            }
           >
-            <span>SCROLL TO EXPLORE</span>
-            <ArrowDown size={15} />
-          </div>
+            {data.intro.button}
+            <ArrowRight size={15} />
+          </button>
+        </motion.div>
 
-          <div className="hero-stamp">
-            <Heart size={18} />
-            <span>
-              for the
-              <br />
-              days ahead
-            </span>
-          </div>
-        </section>
+        <div className="hero-foot">
+          <span>A DIGITAL COLLECTION OF MOMENTS</span>
+          <span>2026 — 2027</span>
+        </div>
 
-        <section className="intro-strip section-pad">
-          <div className="section-kicker">
-            A NOTE BEFORE WE BEGIN <span>✳</span>
-          </div>
+        <div
+          className="scroll-cue"
+          onClick={() =>
+            document.getElementById("story")?.scrollIntoView({
+              behavior: "smooth"
+            })
+          }
+        >
+          <ArrowDown size={13} /> SCROLL TO EXPLORE
+        </div>
+      </section>
 
-          <p className="statement">
-            Not every moment needs to be <em>loud</em> to be unforgettable.
-            Some live quietly in the heart, becoming little pieces of a
-            story we never want to lose.
+      {/* INTRODUCTION */}
+      <section className="intro-strip section-pad">
+        <div className="section-kicker">
+          A SMALL NOTE <span>♡</span>
+        </div>
+
+        <h2 className="statement">
+          Some people become part of our story in ways
+          <em> words can never fully explain.</em>
+        </h2>
+
+        <div className="signature">
+          A little universe, made for you.
+          <span>♡</span>
+        </div>
+      </section>
+
+      {/* TIMELINE */}
+      <section className="timeline-section section-pad" id="story">
+        <div className="section-head">
+          <div>
+            <div className="section-kicker">CHAPTERS OF TIME</div>
+            <h2>Our little <i>timeline.</i></h2>
+          </div>
+          <p>
+            Twelve months.
+            <br />
+            Countless little moments.
           </p>
+        </div>
 
-          <div className="signature">
-            A little place for us <span>♡</span>
-          </div>
-        </section>
-
-        <section id="timeline" className="timeline-section section-pad">
-          <div className="section-head">
-            <div>
-              <div className="section-kicker">
-                CHAPTER 01 / THE YEAR IN LITTLE PIECES
-              </div>
-              <h2>
-                Our <i>2026.</i>
-              </h2>
-            </div>
-
-            <p>
-              Twelve months. Countless little details.
-              <br />
-              One year to look back on.
-            </p>
+        <div className="timeline-layout">
+          <div className="month-list">
+            {data.timeline.map((item, index) => (
+              <button
+                key={item.month}
+                className={`month ${monthIndex === index ? "active" : ""}`}
+                onClick={() => setMonthIndex(index)}
+              >
+                {item.month}
+                <i>✦</i>
+              </button>
+            ))}
           </div>
 
-          <div className="timeline-layout">
-            <div className="month-list">
-              {data.timeline.map((m, i) => (
-                <button
-                  key={m.month}
-                  className={activeMonth === i ? "month active" : "month"}
-                  onClick={() => setActiveMonth(i)}
-                >
-                  <span>{m.month}</span>
-                  <i>{String(i + 1).padStart(2, "0")}</i>
-                </button>
-              ))}
-            </div>
-
+          {currentMonth && (
             <AnimatePresence mode="wait">
-              <motion.article
-                key={activeMonth}
+              <motion.div
                 className="chapter-card"
+                key={monthIndex}
                 initial={{ opacity: 0, x: 18 }}
                 animate={{ opacity: 1, x: 0 }}
                 exit={{ opacity: 0, x: -18 }}
-                transition={{ duration: 0.28 }}
+                transition={{ duration: 0.3 }}
               >
                 <div className="chapter-image">
-                  {data.timeline[activeMonth].image ? (
-                    <img
-                      src={data.timeline[activeMonth].image}
-                      alt={data.timeline[activeMonth].title}
-                    />
+                  {currentMonth.image ? (
+                    <img src={currentMonth.image} alt={currentMonth.title} />
                   ) : (
                     <div className="image-placeholder">
-                      <span className="placeholder-orbit">✳</span>
-                      <span>
-                        YOUR MEMORY
-                        <br />
-                        GOES HERE
-                      </span>
-                      <small>{data.timeline[activeMonth].date}</small>
+                      <span className="placeholder-orbit">✧</span>
+                      <span>A MEMORY WILL LIVE HERE</span>
+                      <small>{currentMonth.month} / 2026</small>
                     </div>
                   )}
-
                   <span className="chapter-number">
-                    CHAPTER {String(activeMonth + 1).padStart(2, "0")}
+                    CHAPTER {String(monthIndex + 1).padStart(2, "0")}
                   </span>
                 </div>
 
                 <div className="chapter-copy">
-                  <span className="chapter-date">
-                    <CalendarDays size={14} />
+                  <div className="chapter-date">
+                    <CalendarDays size={13} />
+                    {currentMonth.date}
+                  </div>
+
+                  <h3>{currentMonth.title}</h3>
+                  <p>{currentMonth.text}</p>
+
+                  <div className="chapter-controls">
+                    <span>
+                      {String(monthIndex + 1).padStart(2, "0")}
+                      <i> / {String(data.timeline.length).padStart(2, "0")}</i>
+                    </span>
+
+                    <div>
+                      <button
+                        onClick={() =>
+                          setMonthIndex((i) =>
+                            (i - 1 + data.timeline.length) % data.timeline.length
+                          )
+                        }
+                        aria-label="Previous month"
+                      >
+                        <ChevronLeft />
+                      </button>
+                      <button
+                        onClick={() =>
+                          setMonthIndex((i) =>
+                            (i + 1) % data.timeline.length
+                          )
+                        }
+                        aria-label="Next month"
+                      >
+                        <ChevronRight />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </motion.div>
+            </AnimatePresence>
+          )}
+        </div>
+      </section>
+
+      {/* GALLERY */}
+      <section className="gallery-section section-pad" id="gallery">
+        <div className="section-head">
+          <div>
+            <div className="section-kicker">FRAGMENTS OF US</div>
+            <h2>Collected <i>memories.</i></h2>
+          </div>
+          <p>
+            Little things,
+            <br />
+            worth keeping forever.
+          </p>
+        </div>
+
+        <div className="filter-row">
+          {categories.map((category) => (
+            <button
+              key={category}
+              className={`filter ${filter === category ? "active" : ""}`}
+              onClick={() => setFilter(category)}
+            >
+              {category}
+            </button>
+          ))}
+        </div>
+
+        <div className="polaroid-grid">
+          {filteredMemories.map((memory, index) => (
+            <motion.button
+              key={memory.id}
+              className={`polaroid tilt-${index % 4}`}
+              whileHover={{ y: -7, rotate: 0 }}
+              onClick={() => setSelectedMemory(memory)}
+            >
+              <div className="polaroid-photo">
+                {memory.image ? (
+                  <img src={memory.image} alt={memory.title} />
+                ) : (
+                  <div className="photo-empty">
+                    <Camera size={25} />
+                    <span>YOUR PHOTO HERE</span>
+                  </div>
+                )}
+                <span className="tape" />
+              </div>
+
+              <div className="polaroid-caption">
+                <b>{memory.title}</b>
+                <span>{memory.date} · {memory.category}</span>
+                <small>{memory.caption}</small>
+              </div>
+            </motion.button>
+          ))}
+        </div>
+
+        {filteredMemories.length === 0 && (
+          <p className="gallery-note">No memories in this collection yet.</p>
+        )}
+
+        <div className="gallery-note">
+          <span>✦</span>
+          Every picture holds a little piece of time.
+        </div>
+      </section>
+
+      {/* MEMORY MODAL */}
+      <AnimatePresence>
+        {selectedMemory && (
+          <motion.div
+            className="modal-backdrop"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setSelectedMemory(null)}
+          >
+            <motion.div
+              className="memory-modal"
+              initial={{ opacity: 0, y: 20, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 20 }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <button
+                className="modal-close"
+                onClick={() => setSelectedMemory(null)}
+              >
+                <X size={17} />
+              </button>
+
+              {selectedMemory.image && (
+                <img src={selectedMemory.image} alt={selectedMemory.title} />
+              )}
+
+              <span>{selectedMemory.date} · {selectedMemory.category}</span>
+              <h3>{selectedMemory.title}</h3>
+              <p>{selectedMemory.caption}</p>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* LETTERS */}
+      <section className="letters-section section-pad" id="letters">
+        <div className="section-head">
+          <div>
+            <div className="section-kicker">WORDS FROM THE HEART</div>
+            <h2>Letters for <i>you.</i></h2>
+          </div>
+          <p>
+            Written with care.
+            <br />
+            Kept with meaning.
+          </p>
+        </div>
+
+        {currentLetter && (
+          <div className="letter-stage">
+            <span className="letter-decor decor-a">✧</span>
+            <span className="letter-decor decor-b">♡</span>
+
+            <AnimatePresence mode="wait">
+              <motion.article
+                className="letter-paper"
+                key={letterIndex}
+                initial={{ opacity: 0, y: 15 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -15 }}
+              >
+                <div className="letter-top">
+                  <span>{currentLetter.label}</span>
+                  <Heart size={15} />
+                </div>
+
+                <h3>{currentLetter.title}</h3>
+
+                <div className="letter-body">
+                  {currentLetter.body.split("\n").map((line, index) => (
+                    <p key={index}>{line || "\u00A0"}</p>
+                  ))}
+                </div>
+
+                <div className="letter-sign">
+                  Always, <i>with care.</i>
+                </div>
+
+                <div className="letter-bottom">
+                  <span>ETERNALLY, IKE.</span>
+                  <span>♡</span>
+                </div>
+              </motion.article>
+            </AnimatePresence>
+
+            <div className="letter-nav">
+              <button
+                onClick={() =>
+                  setLetterIndex((i) =>
+                    (i - 1 + data.letters.length) % data.letters.length
+                  )
+                }
+              >
+                <ArrowLeft size={14} /> Previous
+              </button>
+
+              <div>
+                {data.letters.map((letter, index) => (
+                  <button
+                    key={letter.label}
+                    className={`dot ${letterIndex === index ? "active" : ""}`}
+                    onClick={() => setLetterIndex(index)}
+                  />
+                ))}
+              </div>
+
+              <button
+                onClick={() =>
+                  setLetterIndex((i) => (i + 1) % data.letters.length)
+                }
+              >
+                Next <ArrowRight size={14} />
+              </button>
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* CONSTELLATION */}
+      <section className="constellation-section section-pad">
+        <div className="section-head">
+          <div>
+            <div className="section-kicker">A SKY FULL OF MEANING</div>
+            <h2>Little <i>constellations.</i></h2>
+          </div>
+          <p>
+            Every star has
+            <br />
+            its own little story.
+          </p>
+        </div>
+
+        <div className="sky-map">
+          <div className="sky-grain" />
+          <div className="sky-label">
+            THE LITTLE UNIVERSE
+            <br />
+            <span>EST. 2026</span>
+          </div>
+          <div className="sky-moon">☾</div>
+
+          <svg className="star-lines" viewBox="0 0 100 100" preserveAspectRatio="none">
+            {data.stars.slice(1).map((star, index) => (
+              <line
+                key={index}
+                x1={data.stars[index].x}
+                y1={data.stars[index].y}
+                x2={star.x}
+                y2={star.y}
+                stroke="#e7bfd0"
+                strokeOpacity=".45"
+                strokeWidth=".18"
+              />
+            ))}
+          </svg>
+
+          {data.stars.map((star, index) => (
+            <div
+              className="sky-star"
+              key={index}
+              style={{ left: `${star.x}%`, top: `${star.y}%` }}
+              title={star.detail}
+            >
+              <span />
+              <i>{star.title}</i>
+            </div>
+          ))}
+
+          <div className="sky-caption">
+            SOME THINGS ARE WRITTEN IN THE STARS
+          </div>
+        </div>
+      </section>
+
+      {/* FUTURE WISHES */}
+      <section className="future-section section-pad">
+        <div className="future-orb" />
+
+        <div className="future-inner">
+          <div className="section-kicker">A PAGE NOT YET WRITTEN</div>
+
+          <h2>Dear <i>future,</i></h2>
+
+          <p className="future-lead">
+            There are still so many beautiful things waiting
+            to happen. Here are a few wishes for the chapters ahead.
+          </p>
+
+          <div className="wish-grid">
+            {data.wishes.map((wish, index) => (
+              <div className="wish-card" key={index}>
+                <span>WISH {String(index + 1).padStart(2, "0")}</span>
+                <p>{wish}</p>
+                <Sparkles size={17} />
+              </div>
+            ))}
+          </div>
+
+          <div className="wish-footer">
+            <span>WITH HOPE FOR TOMORROW</span>
+            <span>♡</span>
+          </div>
+        </div>
+      </section>
+
+      {/* COUNTDOWN */}
+      <section className="midnight-section section-pad">
+        <div className="section-kicker">A NEW CHAPTER AWAITS</div>
+
+        <div className="midnight-title">
+          <span>COUNTING DOWN TO</span>
+          <h2>January 1, 2027</h2>
+          <p>May the next chapter be a beautiful one.</p>
+        </div>
+
+        <div className="countdown">
+          {[
+            ["DAYS", countdown.days],
+            ["HOURS", countdown.hours],
+            ["MINUTES", countdown.mins],
+            ["SECONDS", countdown.secs]
+          ].map(([label, value]) => (
+            <div className="time-unit" key={label}>
+              <strong>{String(value).padStart(2, "0")}</strong>
+              <span>{label}</span>
+            </div>
+          ))}
+        </div>
+
+        <div className="midnight-flower">✧</div>
+
+        <div className="midnight-foot">
+          A LITTLE MORE TIME, A WHOLE NEW STORY
+          <span>♡</span>
+        </div>
+      </section>
+
+      {/* ENDING */}
+      <section className="afterglow section-pad">
+        <div className="afterglow-card">
+          <div className="section-kicker">THE STORY DOESN'T END HERE</div>
+
+          <h2>To be <i>continued.</i></h2>
+
+                         <CalendarDays size={14} />
                     {data.timeline[activeMonth].date}
                   </span>
 
@@ -698,4 +1032,15 @@ function App() {
         {tab==="Wishes"&&<div className="edit-card"><b>2027 WISHES</b>{data.wishes.map((w,i)=><div className="wish-edit" key={i}><input value={w} onChange={e=>setData(d=>({...d,wishes:d.wishes.map((x,j)=>j===i?e.target.value:x)}))}/><button className="text-danger" onClick={()=>setData(d=>({...d,wishes:d.wishes.filter((_,j)=>j!==i)}))}><X size={15}/></button></div>)}<button className="outline-button" onClick={()=>setData(d=>({...d,wishes:[...d.wishes,"A new wish for 2027."]}))}><Plus size={14}/> Add wish</button></div>}
       </div><div className="admin-save"><span><Save size={14}/> Auto-saved in this browser</span><button className="primary-button" onClick={()=>notify("Changes saved locally")}>Done <ArrowRight size={15}/></button></div></>}
     </div></motion.div>}</AnimatePresence>
-    <AnimatePresence>{toast&&<motion.div className="toast" initial={{opacity:0,y:12}} animate={{opacity:1,y:0}} exit={{opaci
+    <AnimatePresence>{toast&&<motion.div className="toast" initial={{opacity:0,y:12}} animate={{opacity:1,y:0}} exit={{opacity: 8 }}
+          >
+            {toast}
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+    </div>
+  );
+}
+
+export default App;
