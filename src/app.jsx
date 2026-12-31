@@ -1,63 +1,105 @@
-
 import React, { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
-  Heart, Sparkles, ArrowRight, ArrowUpRight, ChevronLeft,
-  ChevronRight, Camera, LockKeyhole, X, Plus, Trash2,
-  Download, Upload, LogOut, Save
+  ArrowDown, ArrowLeft, ArrowRight, Heart, Lock, X, Plus,
+  Trash2, ImagePlus, Download, Upload, Sparkles, Star,
+  ChevronLeft, ChevronRight, Menu, PenLine, CalendarDays,
+  Flower2, Eye, EyeOff, Save, LogOut
 } from "lucide-react";
-import { initialData } from "./data.js";
+import "./style.css";
 
-const STORAGE_KEY = "eternally-ike-data-v2";
-const ADMIN_PASSWORD = "ike2027";
-const clone = (v) => JSON.parse(JSON.stringify(v));
-const arr = (v) => Array.isArray(v) ? v : [];
-const makeId = () => Date.now() + Math.random();
+const KEY = "eternally-ike-v2";
 
-function loadData() {
+const defaults = {
+  timeline: [
+    { date: "THE BEGINNING", title: "Where it all began", text: "Every beautiful story starts somewhere. This is where ours began.", image: "" },
+    { date: "LITTLE MOMENTS", title: "The moments in between", text: "The ordinary moments became extraordinary because they were shared.", image: "" },
+    { date: "STILL HERE", title: "Choosing the story", text: "Through every chapter, there is always something worth remembering.", image: "" }
+  ],
+  memories: [
+    { title: "A little moment", date: "Our memory", caption: "A moment worth keeping.", category: "Moments", image: "" },
+    { title: "Somewhere in time", date: "Our memory", caption: "One of those days.", category: "Days", image: "" },
+    { title: "Just us", date: "Our memory", caption: "A memory that stays.", category: "Moments", image: "" }
+  ],
+  letters: [
+    { title: "To Ike,", label: "A LETTER FOR YOU", body: "Dear Ike,\n\nThere are things that are difficult to put into words, but this little space is my attempt to keep them somewhere.\n\nThank you for being part of my story. I hope the days ahead bring us more moments worth remembering.\n\nWith love,\nSenn." },
+    { title: "A note for the future", label: "SOMEDAY", body: "Dear future us,\n\nI hope we never forget the little things. The conversations, the laughter, the quiet moments, and all the small reasons to be grateful.\n\nMay we keep growing, learning, and making memories." }
+  ],
+  wishes: [
+    "More days filled with laughter.",
+    "More memories worth keeping.",
+    "More courage to grow together.",
+    "A future filled with good things."
+  ],
+  stars: [
+    { x: 18, y: 30, label: "You" },
+    { x: 38, y: 17, label: "Me" },
+    { x: 57, y: 36, label: "Us" },
+    { x: 78, y: 19, label: "Always" },
+    { x: 83, y: 65, label: "Forever" },
+    { x: 34, y: 72, label: "♡" },
+    { x: 60, y: 78, label: "2027" }
+  ]
+};
+
+const clone = value => JSON.parse(JSON.stringify(value));
+const readData = () => {
   try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
-    if (!saved) return clone(initialData);
-    return {
-      ...clone(initialData),
-      ...saved,
-      intro: { ...initialData.intro, ...(saved.intro || {}) },
-      timeline: arr(saved.timeline),
-      memories: arr(saved.memories),
-      letters: arr(saved.letters),
-      wishes: arr(saved.wishes),
-      stars: arr(saved.stars)
-    };
+    const saved = JSON.parse(localStorage.getItem(KEY));
+    return saved ? { ...clone(defaults), ...saved } : clone(defaults);
   } catch {
-    return clone(initialData);
+    return clone(defaults);
   }
+};
+
+const fadeUp = {
+  hidden: { opacity: 0, y: 35 },
+  visible: { opacity: 1, y: 0, transition: { duration: 0.75, ease: [0.22, 1, 0.36, 1] } }
+};
+
+function Reveal({ children, className = "" }) {
+  return (
+    <motion.div
+      className={className}
+      variants={fadeUp}
+      initial="hidden"
+      whileInView="visible"
+      viewport={{ once: true, amount: 0.15 }}
+    >
+      {children}
+    </motion.div>
+  );
+}
+
+function SectionHeading({ label, title, description }) {
+  return (
+    <Reveal className="section-heading">
+      <span className="eyebrow">{label}</span>
+      <h2>{title}</h2>
+      {description && <p>{description}</p>}
+    </Reveal>
+  );
 }
 
 export default function App() {
-  const [data, setData] = useState(loadData);
-  const [page, setPage] = useState("home");
-  const [chapter, setChapter] = useState(0);
+  const [data, setData] = useState(readData);
+  const [activeMemory, setActiveMemory] = useState(null);
   const [letterIndex, setLetterIndex] = useState(0);
-  const [selected, setSelected] = useState(null);
+  const [activeStar, setActiveStar] = useState(null);
   const [adminOpen, setAdminOpen] = useState(false);
-  const [authenticated, setAuthenticated] = useState(false);
+  const [loggedIn, setLoggedIn] = useState(false);
   const [password, setPassword] = useState("");
-  const [adminTab, setAdminTab] = useState("Overview");
+  const [tab, setTab] = useState("Overview");
   const [toast, setToast] = useState("");
-  const [filter, setFilter] = useState("All");
+  const [menuOpen, setMenuOpen] = useState(false);
   const [now, setNow] = useState(Date.now());
-
-  const timeline = arr(data.timeline);
-  const memories = arr(data.memories);
-  const letters = arr(data.letters);
-  const wishes = arr(data.wishes);
-  const stars = arr(data.stars);
+  const [wishInput, setWishInput] = useState("");
 
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+      localStorage.setItem(KEY, JSON.stringify(data));
     } catch {
-      setToast("Storage browser penuh. Export backup terlebih dahulu.");
+      setToast("Browser storage is full. Export a backup.");
     }
   }, [data]);
 
@@ -72,187 +114,415 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [toast]);
 
-  const notify = (message) => setToast(message);
+  useEffect(() => {
+    const close = event => {
+      if (event.key === "Escape") {
+        setActiveMemory(null);
+        setAdminOpen(false);
+        setActiveStar(null);
+      }
+    };
+    window.addEventListener("keydown", close);
+    return () => window.removeEventListener("keydown", close);
+  }, []);
 
-  const update = (key, value) =>
-    setData((old) => ({ ...old, [key]: value }));
+  const notify = message => setToast(message);
+  const update = (key, value) => setData(old => ({ ...old, [key]: value }));
 
-  const goTo = (id) => {
-    setPage(id);
-    document.getElementById(id)?.scrollIntoView({
-      behavior: "smooth",
-      block: "start"
-    });
+  const goTo = id => {
+    setMenuOpen(false);
+    document.getElementById(id)?.scrollIntoView({ behavior: "smooth" });
   };
 
-  const categories = [
-    "All",
-    ...new Set(memories.map((m) => m.category || "Little moments"))
+  const target = new Date("2027-01-01T00:00:00+07:00").getTime();
+  const remaining = Math.max(0, target - now);
+  const countdown = {
+    days: Math.floor(remaining / 86400000),
+    hours: Math.floor((remaining % 86400000) / 3600000),
+    minutes: Math.floor((remaining % 3600000) / 60000),
+    seconds: Math.floor((remaining % 60000) / 1000)
+  };
+
+  const currentLetter = data.letters[
+    Math.min(letterIndex, Math.max(0, data.letters.length - 1))
   ];
 
-  const visibleMemories = filter === "All"
-    ? memories
-    : memories.filter((m) => (m.category || "Little moments") === filter);
-
-  const currentLetter = letters.length
-    ? letters[Math.min(letterIndex, letters.length - 1)]
-    : null;
-
-  const countdown = useMemo(() => {
-    const target = new Date("2027-01-01T00:00:00+07:00").getTime();
-    const remaining = Math.max(0, target - now);
-    return {
-      done: remaining === 0,
-      days: Math.floor(remaining / 86400000),
-      hours: Math.floor((remaining % 86400000) / 3600000),
-      minutes: Math.floor((remaining % 3600000) / 60000),
-      seconds: Math.floor((remaining % 60000) / 1000)
+  const addItem = key => {
+    const templates = {
+      timeline: { date: "NEW CHAPTER", title: "A new chapter", text: "Write your story here.", image: "" },
+      memories: { title: "New memory", date: "A special day", caption: "Write a caption.", category: "Moments", image: "" },
+      letters: { title: "A letter for you", label: "A NEW LETTER", body: "Dear Ike,\n\nWrite your letter here." },
+      wishes: "A new wish for the future.",
+      stars: { x: 50, y: 50, label: "New star" }
     };
-  }, [now]);
+    update(key, [...(data[key] || []), templates[key]]);
+    notify("New item added");
+  };
 
-  function patch(key, index, field, value) {
-    update(key, arr(data[key]).map((item, i) => {
+  const removeItem = (key, index) => {
+    update(key, data[key].filter((_, i) => i !== index));
+    notify("Item removed");
+  };
+
+  const editItem = (key, index, field, value) => {
+    update(key, data[key].map((item, i) => {
       if (i !== index) return item;
       if (typeof item === "string") return value;
       return { ...item, [field]: value };
     }));
-  }
+  };
 
-  function addItem(key) {
-    const defaults = {
-      timeline: {
-        month: "NEW CHAPTER",
-        title: "A new chapter",
-        text: "Write this memory here.",
-        date: "2027",
-        image: ""
-      },
-      memories: {
-        id: makeId(),
-        title: "A little memory",
-        caption: "Write the story behind this photo.",
-        date: "2027",
-        image: "",
-        category: "Little moments"
-      },
-      letters: {
-        label: `LETTER ${String(letters.length + 1).padStart(2, "0")}`,
-        title: "A note for you",
-        body: "Dear Ike,\n\nWrite your letter here."
-      },
-      wishes: "A new wish for the future."
-    };
-    update(key, [...arr(data[key]), defaults[key]]);
-    notify("Item added");
-  }
-
-  function removeItem(key, index) {
-    update(key, arr(data[key]).filter((_, i) => i !== index));
-    notify("Item removed");
-  }
-
-  function uploadImage(file, callback) {
+  const uploadImage = (file, callback) => {
     if (!file) return;
-    if (!file.type.startsWith("image/")) {
-      notify("Please select an image.");
-      return;
-    }
-    if (file.size > 3 * 1024 * 1024) {
-      notify("Image maximum size is 3 MB.");
-      return;
-    }
+    if (!file.type.startsWith("image/")) return notify("Choose an image file.");
+    if (file.size > 2 * 1024 * 1024) return notify("Maximum image size is 2 MB.");
     const reader = new FileReader();
     reader.onload = () => callback(String(reader.result));
-    reader.onerror = () => notify("Image could not be read.");
+    reader.onerror = () => notify("Could not read image.");
     reader.readAsDataURL(file);
-  }
+  };
 
-  function exportBackup() {
-    const blob = new Blob([JSON.stringify(data, null, 2)], {
-      type: "application/json"
-    });
+  const exportBackup = () => {
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "eternally-ike-backup.json";
-    link.click();
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "eternally-ike-backup.json";
+    a.click();
     URL.revokeObjectURL(url);
-    notify("Backup exported");
-  }
+    notify("Backup downloaded");
+  };
 
-  function importBackup(file) {
+  const importBackup = file => {
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => {
       try {
         const parsed = JSON.parse(reader.result);
         if (!parsed || typeof parsed !== "object") throw new Error();
-        setData({
-          ...clone(initialData),
-          ...parsed,
-          timeline: arr(parsed.timeline),
-          memories: arr(parsed.memories),
-          letters: arr(parsed.letters),
-          wishes: arr(parsed.wishes),
-          stars: arr(parsed.stars)
-        });
+        setData({ ...clone(defaults), ...parsed });
         notify("Backup restored");
       } catch {
         notify("Invalid backup file");
       }
     };
     reader.readAsText(file);
-  }
+  };
 
-  function login(e) {
-    e.preventDefault();
-    if (password === ADMIN_PASSWORD) {
-      setAuthenticated(true);
+  const login = event => {
+    event.preventDefault();
+    if (password === "ike2027") {
+      setLoggedIn(true);
       setPassword("");
-      notify("Welcome back");
+      notify("Admin access granted");
     } else {
       notify("Incorrect password");
     }
-  }
+  };
 
-  const css = `
-    @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500;1,600&display=swap');
-    :root{--pink:#e9a5bd;--rose:#a65e7b;--deep:#75465d;--ink:#563c49;--muted:#a68d98;--line:#f0dce4;--paper:#fffdfd;--soft:#fff3f7}
-    *{box-sizing:border-box}
-    html{scroll-behavior:smooth}
-    body{margin:0;background:var(--paper);color:var(--ink);font-family:'DM Sans',sans-serif}
-    button,input,textarea{font:inherit}
-    button{cursor:pointer;touch-action:manipulation}
-    .app{overflow:hidden;background:radial-gradient(circle at 8% 4%,#fff0f5,transparent 25%),radial-gradient(circle at 95% 35%,#fff3f7,transparent 28%),var(--paper)}
-    .nav{height:76px;padding:0 6%;display:flex;align-items:center;justify-content:space-between;position:absolute;top:0;left:0;width:100%;z-index:10}
-    .brand{border:0;background:none;color:var(--deep);font:600 22px 'Playfair Display'}
-    .nav-links{display:flex;align-items:center;gap:23px}
-    .nav-links button{border:0;background:none;color:var(--muted);font-size:11px;font-weight:700}
-    .nav-links button:hover{color:var(--rose)}
-    .admin-trigger{border:1px solid var(--line)!important;border-radius:30px;padding:10px 14px!important;display:flex;align-items:center;gap:7px}
-    .hero{min-height:100vh;padding:145px 22px 90px;display:grid;place-items:center;text-align:center;position:relative}
-    .hero-inner{max-width:780px;position:relative;z-index:1}
-    .eyebrow,.kicker{color:var(--pink);font-size:10px;font-weight:700;letter-spacing:3px;text-transform:uppercase}
-    .hero h1{font:500 clamp(55px,10vw,112px)/1.05 'Playfair Display';letter-spacing:-4px;color:var(--deep);margin:22px 0}
-    .hero h1 em,.section h2 i{color:var(--pink);font-weight:500}
-    .hero p{max-width:480px;margin:0 auto 30px;color:var(--muted);font-size:14px;line-height:1.9}
-    .primary{display:inline-flex;align-items:center;gap:10px;border:0;border-radius:40px;background:var(--deep);color:white;padding:14px 22px;font-size:12px;font-weight:700;transition:.2s}
-    .primary:hover{transform:translateY(-3px);background:#60384b}
-    .float-heart{position:absolute;color:#edbfd0;opacity:.7;animation:float 5s ease-in-out infinite}
-    .float-heart.a{left:13%;top:32%}.float-heart.b{right:14%;top:25%;animation-delay:1s}.float-heart.c{right:20%;bottom:20%;animation-delay:2s}
-    @keyframes float{50%{transform:translateY(-14px) rotate(12deg)}}
-    .section{max-width:1120px;margin:auto;padding:100px 7%;scroll-margin-top:20px}
-    .section-head{text-align:center;margin-bottom:48px}
-    .section-head h2{font:500 clamp(37px,5vw,56px) 'Playfair Display';color:var(--deep);margin:12px 0}
-    .section-head p{font-size:13px;line-height:1.8;color:var(--muted)}
-    .about-card{max-width:730px;margin:auto;padding:45px;text-align:center;background:#fff;border:1px solid var(--line);border-radius:26px;box-shadow:0 18px 60px #8e526c0b}
-    .about-card p{font:20px/1.9 'Playfair Display';color:var(--muted);margin:0}
-    .chapter-card{max-width:760px;margin:auto;padding:35px;background:#fff;border:1px solid var(--line);border-radius:24px;box-shadow:0 15px 45px #8e526c0b}
-    .chapter-top{display:flex;justify-content:space-between;color:var(--pink);font-size:11px;letter-spacing:2px}
-    .chapter-card h3{font:36px 'Playfair Display';color:var(--deep);margin:25px 0 8px}
-    .chapter-card p{color:var(--muted);line-height:1.9;font-size:14px}
-    .chapter-controls{display:flex;justify-content:space-between;align-items:center;margin-top:28px}
-    .chapter-controls button,.letter-nav button{border:1px solid var(--line);background:white;color:var(--deep);border-radius:30px;padding:10px 14px;display:inline-flex;align-items:center;gap:7px}
+  const addWish = event => {
+    event.preventDefault();
+    if (!wishInput.trim()) return;
+    update("wishes", [...data.wishes, wishInput.trim()]);
+    setWishInput("");
+    notify("Wish added");
+  };
+
+  const navItems = [
+    ["Story", "story"],
+    ["Memories", "memories"],
+    ["Letters", "letters"],
+    ["Future", "future"]
+  ];
+
+  return (
+    <div className="site-shell">
+      <div className="grain" aria-hidden="true" />
+
+      <header className="topbar">
+        <button className="wordmark" onClick={() => goTo("home")}>
+          E<span>.</span>I <i>♡</i>
+        </button>
+
+        <nav className={menuOpen ? "navigation open" : "navigation"}>
+          {navItems.map(([label, id]) => (
+            <button key={id} onClick={() => goTo(id)}>{label}</button>
+          ))}
+          <button className="nav-admin" onClick={() => setAdminOpen(true)}>
+            <Lock size={13} /> Admin
+          </button>
+        </nav>
+
+        <button
+          className="menu-toggle"
+          onClick={() => setMenuOpen(value => !value)}
+          aria-label="Toggle navigation"
+        >
+          {menuOpen ? <X /> : <Menu />}
+        </button>
+      </header>
+
+      <main>
+        <section className="hero" id="home">
+          <div className="hero-orbit orbit-one" />
+          <div className="hero-orbit orbit-two" />
+          <motion.div
+            className="hero-sparkle sparkle-one"
+            animate={{ rotate: 360, scale: [0.8, 1.2, 0.8] }}
+            transition={{ duration: 9, repeat: Infinity, ease: "linear" }}
+          >✳</motion.div>
+          <motion.div
+            className="hero-sparkle sparkle-two"
+            animate={{ y: [0, -15, 0], rotate: [0, 15, 0] }}
+            transition={{ duration: 4, repeat: Infinity }}
+          >♡</motion.div>
+
+          <Reveal className="hero-copy">
+            <span className="eyebrow hero-eyebrow">A DIGITAL LOVE LETTER · 2027</span>
+            <h1>ETERNALLY<span>,</span><br /><em>IKE.</em></h1>
+            <p className="hero-description">
+              A little place for our memories, our words, and all the
+              beautiful things still waiting to happen.
+            </p>
+            <div className="hero-buttons">
+              <button className="button-primary" onClick={() => goTo("story")}>
+                Explore our story <ArrowRight size={16} />
+              </button>
+              <button className="button-quiet" onClick={() => goTo("memories")}>
+                The memories <ArrowDown size={15} />
+              </button>
+            </div>
+            <div className="hero-signature">
+              <span /> MADE WITH LOVE, KEPT WITH CARE
+            </div>
+          </Reveal>
+
+          <motion.div
+            className="hero-art"
+            initial={{ opacity: 0, y: 45, rotate: 5 }}
+            animate={{ opacity: 1, y: 0, rotate: -4 }}
+            transition={{ duration: 1.1, delay: 0.25 }}
+          >
+            <div className="hero-art-back" />
+            <div className="hero-polaroid">
+              <div className="hero-photo">
+                <div className="photo-sun" />
+                <div className="photo-hill hill-one" />
+                <div className="photo-hill hill-two" />
+                <span>YOUR PHOTO HERE</span>
+              </div>
+              <p>somewhere in our universe ♡</p>
+            </div>
+            <motion.div
+              className="floating-note"
+              animate={{ y: [0, -8, 0], rotate: [3, 0, 3] }}
+              transition={{ duration: 4, repeat: Infinity }}
+            >
+              <Heart size={17} fill="currentColor" />
+              <span>my favorite person</span>
+            </motion.div>
+            <div className="art-date">DEC 31<br /><b>2026</b></div>
+          </motion.div>
+
+          <button className="scroll-cue" onClick={() => goTo("story")}>
+            SCROLL TO FEEL THE STORY <span />
+          </button>
+        </section>
+
+        <section className="intro-strip">
+          <span>ONE STORY</span><i>✳</i><span>TWO HEARTS</span><i>✳</i><span>ENDLESS CHAPTERS</span>
+        </section>
+
+        <section className="section story-section" id="story">
+          <SectionHeading
+            label="01 — OUR STORY"
+            title={<>Every story has <em>a beginning.</em></>}
+            description="A collection of chapters that make this story ours."
+          />
+
+          <div className="timeline">
+            {data.timeline.map((item, index) => (
+              <Reveal className="timeline-row" key={`${item.title}-${index}`}>
+                <div className="timeline-marker">
+                  <span>{String(index + 1).padStart(2, "0")}</span>
+                  <i />
+                </div>
+                <div className="timeline-card">
+                  <div className="timeline-copy">
+                    <span className="eyebrow">{item.date}</span>
+                    <h3>{item.title}</h3>
+                    <p>{item.text}</p>
+                  </div>
+                  {item.image && <img src={item.image} alt={item.title} />}
+                  <span className="timeline-heart">♡</span>
+                </div>
+              </Reveal>
+            ))}
+          </div>
+        </section>
+
+        <section className="section memories-section" id="memories">
+          <SectionHeading
+            label="02 — THE LITTLE THINGS"
+            title={<>Moments we <em>keep.</em></>}
+            description="Tiny pieces of time, saved in one little corner."
+          />
+
+          <div className="memory-grid">
+            {data.memories.map((memory, index) => (
+              <motion.button
+                className={`memory-card memory-${index % 4}`}
+                key={`${memory.title}-${index}`}
+                onClick={() => setActiveMemory(memory)}
+                whileHover={{ y: -9, rotate: index % 2 ? 1.5 : -1.5 }}
+                whileTap={{ scale: 0.97 }}
+              >
+                <div className="memory-image">
+                  {memory.image
+                    ? <img src={memory.image} alt={memory.title} />
+                    : <div className="memory-placeholder">
+                        <Flower2 size={32} strokeWidth={1} />
+                        <span>YOUR MEMORY</span>
+                      </div>}
+                  <span className="memory-open"><Eye size={15} /></span>
+                </div>
+                <div className="memory-caption">
+                  <strong>{memory.title}</strong>
+                  <span>{memory.date}</span>
+                </div>
+              </motion.button>
+            ))}
+          </div>
+          <p className="gallery-hint"><Sparkles size={13} /> TAP A POLAROID TO OPEN THE MEMORY</p>
+        </section>
+
+        <section className="letter-section" id="letters">
+          <div className="letter-decoration">♡</div>
+          <SectionHeading
+            label="03 — WORDS FROM THE HEART"
+            title={<>Letters that <em>stay.</em></>}
+            description="Some words deserve a place beyond the moment."
+          />
+
+          {currentLetter ? (
+            <div className="letter-layout">
+              <div className="letter-index">
+                <span>THE LETTER COLLECTION</span>
+                <strong>{String(letterIndex + 1).padStart(2, "0")}</strong>
+                <i>—</i>
+                <span>{String(data.letters.length).padStart(2, "0")}</span>
+              </div>
+              <AnimatePresence mode="wait">
+                <motion.article
+                  className="letter-paper"
+                  key={letterIndex}
+                  initial={{ opacity: 0, x: 25, rotate: 1 }}
+                  animate={{ opacity: 1, x: 0, rotate: 0 }}
+                  exit={{ opacity: 0, x: -25 }}
+                  transition={{ duration: 0.35 }}
+                >
+                  <div className="letter-paper-top">
+                    <span>{currentLetter.label}</span><Heart size={17} />
+                  </div>
+                  <h3>{currentLetter.title}</h3>
+                  <p>{currentLetter.body}</p>
+                  <div className="letter-paper-bottom">
+                    <span>ALWAYS,</span><span>♡</span>
+                  </div>
+                </motion.article>
+              </AnimatePresence>
+              <div className="letter-controls">
+                <button
+                  disabled={letterIndex === 0}
+                  onClick={() => setLetterIndex(i => i - 1)}
+                  aria-label="Previous letter"
+                ><ChevronLeft /></button>
+                <span>{letterIndex + 1} / {data.letters.length}</span>
+                <button
+                  disabled={letterIndex >= data.letters.length - 1}
+                  onClick={() => setLetterIndex(i => i + 1)}
+                  aria-label="Next letter"
+                ><ChevronRight /></button>
+              </div>
+            </div>
+          ) : (
+            <p className="empty-state">No letters yet. Add one from the admin panel.</p>
+          )}
+        </section>
+
+        <section className="section constellation-section" id="constellation">
+          <SectionHeading
+            label="04 — WRITTEN IN THE STARS"
+            title={<>Some things are <em>infinite.</em></>}
+            description="Every little light holds a word. Tap a star to discover it."
+          />
+          <div className="constellation">
+            <div className="constellation-label">OUR LITTLE UNIVERSE · 2027</div>
+            <svg className="star-lines" viewBox="0 0 100 100" preserveAspectRatio="none">
+              <polyline points={data.stars.map(s => `${s.x},${s.y}`).join(" ")} />
+            </svg>
+            {data.stars.map((star, index) => (
+              <motion.button
+                key={`${star.label}-${index}`}
+                className="constellation-star"
+                style={{ left: `${star.x}%`, top: `${star.y}%` }}
+                onClick={() => setActiveStar(star)}
+                animate={{ opacity: [0.55, 1, 0.55], scale: [0.85, 1.15, 0.85] }}
+                transition={{ duration: 2 + index * 0.3, repeat: Infinity }}
+                aria-label={`Star: ${star.label}`}
+              >
+                <span /><i>{star.label}</i>
+              </motion.button>
+            ))}
+            <div className="constellation-bottom">CONNECTED BY LITTLE THINGS, HELD BY LOVE</div>
+          </div>
+        </section>
+
+        <section className="future-section" id="future">
+          <div className="future-glow" />
+          <Reveal className="future-content">
+            <span className="eyebrow">05 — WHAT COMES NEXT</span>
+            <h2>To more days,<br /><em>with you.</em></h2>
+            <p>Not every wish needs to be big. Sometimes the best ones are the simplest.</p>
+            <div className="wish-list">
+              {data.wishes.map((wish, index) => (
+                <motion.div
+                  className="wish-item"
+                  key={`${wish}-${index}`}
+                  initial={{ opacity: 0, x: -15 }}
+                  whileInView={{ opacity: 1, x: 0 }}
+                  viewport={{ once: true }}
+                  transition={{ delay: index * 0.08 }}
+                >
+                  <span>♡</span><p>{wish}</p>
+                </motion.div>
+              ))}
+            </div>
+            <form className="wish-form" onSubmit={addWish}>
+              <input
+                value={wishInput}
+                onChange={event => setWishInput(event.target.value)}
+                placeholder="Add a little wish..."
+                maxLength={120}
+                aria-label="Add a wish"
+              />
+              <button type="submit" aria-label="Add wish"><Plus size={17} /></button>
+            </form>
+          </Reveal>
+        </section>
+
+        <section className="countdown-section">
+          <span className="eyebrow">A NEW PAGE IS WAITING</span>
+          <h2>Until the next chapter.</h2>
+          <div className="countdown-grid">
+            {Object.entries(countdown).map(([unit, value]) => (
+              <div className="countdown-unit" key={unit}>
+                <strong>{String(value).padStart(2, "0")}</strong>
+                <span>{unit.toUpperCase()}</span>
+              </div>
+            ))}
+          </div>
+          <p>Whatevne-flex;align-items:center;gap:7px}
     .timeline{max-width:720px;margin:55px auto 0;position:relative}
     .timeline:before{content:'';position:absolute;left:13px;top:10px;bottom:10px;width:1px;background:var(--line)}
     .timeline-item{position:relative;padding:0 0 35px 48px}
